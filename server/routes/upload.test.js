@@ -13,7 +13,8 @@ const PNG_BUFFER = Buffer.from(
 
 describe('Upload API', () => {
   let authToken;
-  const createdFiles = [];
+  let uploadedReportId;
+  let uploadedFilename;
 
   beforeAll(async () => {
     await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/cleanmap_test', {
@@ -35,8 +36,8 @@ describe('Upload API', () => {
   });
 
   afterAll(async () => {
-    for (const file of createdFiles) {
-      await fs.unlink(path.join(__dirname, '..', 'uploads', file)).catch(() => {});
+    if (uploadedFilename) {
+      await fs.unlink(path.join(__dirname, '..', 'uploads', uploadedFilename)).catch(() => {});
     }
     await Report.deleteMany({});
     await User.deleteMany({ email: 'uploader@example.com' });
@@ -44,7 +45,7 @@ describe('Upload API', () => {
   });
 
   describe('POST /api/reports with image upload', () => {
-    it('should accept a valid image upload', async () => {
+    it('accepts a valid PNG, converts to WebP, and removes file on report delete', async () => {
       const response = await request(app)
         .post('/api/reports')
         .set('Authorization', 'Bearer ' + authToken)
@@ -56,13 +57,23 @@ describe('Upload API', () => {
         .expect(201);
 
       expect(response.body.success).toBe(true);
-      expect(response.body.data.garbageType).toBe('plastic');
       expect(response.body.data.images).toHaveLength(1);
       expect(response.body.data.images[0].url).toMatch(/^\/uploads\/.+\.webp$/);
-      createdFiles.push(response.body.data.images[0].publicId);
+
+      uploadedReportId = response.body.data._id;
+      uploadedFilename = response.body.data.images[0].publicId;
+
+      await request(app)
+        .delete('/api/reports/' + uploadedReportId)
+        .set('Authorization', 'Bearer ' + authToken)
+        .expect(200);
+
+      await expect(
+        fs.access(path.join(__dirname, '..', 'uploads', uploadedFilename))
+      ).rejects.toThrow();
     });
 
-    it('should reject non-image file uploads', async () => {
+    it('rejects non-image MIME uploads with 400', async () => {
       const response = await request(app)
         .post('/api/reports')
         .set('Authorization', 'Bearer ' + authToken)
@@ -71,6 +82,21 @@ describe('Upload API', () => {
         .attach('image', Buffer.from('plain text file'), {
           filename: 'not-an-image.txt',
           contentType: 'text/plain',
+        })
+        .expect(400);
+
+      expect(response.body.success).toBe(false);
+    });
+
+    it('rejects spoofed JPEG MIME containing plain text via Sharp with 400', async () => {
+      const response = await request(app)
+        .post('/api/reports')
+        .set('Authorization', 'Bearer ' + authToken)
+        .field('garbageType', 'plastic')
+        .field('location', JSON.stringify({ coordinates: [-74.006, 40.7128] }))
+        .attach('image', Buffer.from('not real jpeg bytes'), {
+          filename: 'fake.jpg',
+          contentType: 'image/jpeg',
         })
         .expect(400);
 

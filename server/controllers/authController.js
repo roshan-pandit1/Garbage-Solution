@@ -3,7 +3,8 @@ const User = require('../models/User');
 
 const generateToken = (user) => {
   return jwt.sign(
-    { userId: user._id, role: user.role },
+    { userId: user._id, role: user.role,
+        ecoPoints: user.ecoPoints || 0 },
     process.env.JWT_SECRET,
     { expiresIn: '7d' }
   );
@@ -34,7 +35,8 @@ const register = async (req, res) => {
         id: user._id,
         name: user.name,
         email: user.email,
-        role: user.role
+        role: user.role,
+        ecoPoints: user.ecoPoints || 0
       }
     });
   } catch (error) {
@@ -72,7 +74,8 @@ const login = async (req, res) => {
         id: user._id,
         name: user.name,
         email: user.email,
-        role: user.role
+        role: user.role,
+        ecoPoints: user.ecoPoints || 0
       }
     });
   } catch (error) {
