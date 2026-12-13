@@ -1,5 +1,5 @@
-# Dependencies
-/node_modules
+﻿# Dependencies
+node_modules/
 /.pnp
 .pnp.js
 
@@ -34,3 +34,6 @@ logs
 # OS
 Desktop.ini
 ehthumbs.db
+
+server/uploads/
+repo-summary.txt
