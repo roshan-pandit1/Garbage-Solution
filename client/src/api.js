@@ -1,74 +1,64 @@
-// API service for communicating with the backend
-const API_BASE_URL = 'http://localhost:5000/api';
+export const SERVER_ORIGIN = import.meta.env.VITE_SERVER_ORIGIN || 'http://localhost:5000';
+const API_BASE_URL = SERVER_ORIGIN + '/api';
+
+const request = async (endpoint, options = {}) => {
+  const { method = 'GET', token, body, isFormData = false } = options;
+  const headers = {};
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (!isFormData && body) headers['Content-Type'] = 'application/json';
+
+  const response = await fetch(API_BASE_URL + endpoint, {
+    method,
+    headers,
+    body: body ? (isFormData ? body : JSON.stringify(body)) : undefined,
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || 'Request failed (' + response.status + ')');
+  }
+  return data;
+};
 
 export const api = {
-  // Auth endpoints
-  login: async (credentials) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/auth/login`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(credentials),
-      });
-      
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      
-      const data = await response.json();
-      return data;
-    } catch (error) {
-      console.error('Login failed:', error);
-      throw error;
-    }
+  login: (credentials) => request('/auth/login', { method: 'POST', body: credentials }),
+  register: (userData) => request('/auth/register', { method: 'POST', body: userData }),
+  getProfile: (token) => request('/auth/profile', { token }),
+
+  getReports: (token, filters = {}) => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') params.append(k, String(v));
+    });
+    const qs = params.toString() ? '?' + params.toString() : '';
+    return request('/reports' + qs, { token });
   },
 
-  register: async (userData) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/auth/register`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(userData),
-      });
-      
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      
-      const data = await response.json();
-      return data;
-    } catch (error) {
-      console.error('Registration failed:', error);
-      throw error;
-    }
+  getMyReports: (token) => request('/reports/my?limit=50', { token }),
+
+  createReport: (token, payload) => {
+    const formData = new FormData();
+    formData.append('garbageType', payload.garbageType);
+    formData.append('priority', payload.priority);
+    if (payload.description) formData.append('description', payload.description);
+    formData.append(
+      'location',
+      JSON.stringify({
+        coordinates: [Number(payload.longitude), Number(payload.latitude)],
+        address: payload.address || '',
+      })
+    );
+    if (payload.imageFile) formData.append('image', payload.imageFile);
+
+    return request('/reports', { method: 'POST', token, body: formData, isFormData: true });
   },
 
-  // Protected endpoint example
-  getProfile: async (token) => {
-    try {
-      const response = await fetch(`${API_BASE_URL}/auth/profile`, {
-        method: 'GET',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-      });
-      
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      
-      const data = await response.json();
-      return data;
-    } catch (error) {
-      console.error('Profile fetch failed:', error);
-      throw error;
-    }
-  }
+  updateReportStatus: (token, id, status) =>
+    request('/reports/' + id + '/status', { method: 'PUT', token, body: { status } }),
+
+  deleteReport: (token, id) => request('/reports/' + id, { method: 'DELETE', token }),
+
+  getStats: (token) => request('/reports/stats', { token }),
 };
 
 export default api;

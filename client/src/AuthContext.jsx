@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import api from './api';
 
 const AuthContext = createContext();
@@ -16,49 +16,43 @@ export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(localStorage.getItem('token') || null);
   const [loading, setLoading] = useState(true);
 
+  const refreshProfile = useCallback(async (activeToken) => {
+    const jwt = activeToken || token;
+    if (!jwt) return null;
+    const res = await api.getProfile(jwt);
+    const profileUser = res.user || res;
+    setUser(profileUser);
+    return profileUser;
+  }, [token]);
+
   useEffect(() => {
     if (token) {
-      // Verify token and fetch user profile
-      const fetchProfile = async () => {
-        try {
-          const profile = await api.getProfile(token);
-          setUser(profile);
-        } catch (error) {
-          console.error('Failed to fetch profile:', error);
+      refreshProfile(token)
+        .catch(() => {
           localStorage.removeItem('token');
           setToken(null);
-        }
-        setLoading(false);
-      };
-      
-      fetchProfile();
+          setUser(null);
+        })
+        .finally(() => setLoading(false));
     } else {
       setLoading(false);
     }
-  }, [token]);
+  }, [token, refreshProfile]);
 
   const login = async (email, password) => {
-    try {
-      const response = await api.login({ email, password });
-      const { token: newToken, user: userData } = response;
-      
-      setToken(newToken);
-      setUser(userData);
-      localStorage.setItem('token', newToken);
-      
-      return response;
-    } catch (error) {
-      throw error;
-    }
+    const response = await api.login({ email, password });
+    setToken(response.token);
+    setUser(response.user);
+    localStorage.setItem('token', response.token);
+    return response;
   };
 
   const register = async (userData) => {
-    try {
-      const response = await api.register(userData);
-      return response;
-    } catch (error) {
-      throw error;
-    }
+    const response = await api.register(userData);
+    setToken(response.token);
+    setUser(response.user);
+    localStorage.setItem('token', response.token);
+    return response;
   };
 
   const logout = () => {
@@ -67,17 +61,8 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('token');
   };
 
-  const value = {
-    user,
-    token,
-    login,
-    register,
-    logout,
-    loading
-  };
-
   return (
-    <AuthContext.Provider value={value}>
+    <AuthContext.Provider value={{ user, token, login, register, logout, refreshProfile, loading }}>
       {children}
     </AuthContext.Provider>
   );
