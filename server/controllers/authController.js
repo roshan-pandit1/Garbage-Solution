@@ -65,6 +65,13 @@ const login = async (req, res) => {
       });
     }
 
+    if (user.isActive === false) {
+      return res.status(403).json({
+        success: false,
+        message: 'Account has been deactivated.',
+      });
+    }
+
     const token = generateToken(user);
 
     res.status(200).json({

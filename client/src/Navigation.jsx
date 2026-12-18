@@ -4,6 +4,7 @@ import { useAuth } from './AuthContext';
 
 const Navigation = () => {
   const { user, logout } = useAuth();
+  const isStaff = user && (user.role === 'admin' || user.role === 'authority');
 
   return (
     <nav className="bg-gray-800 text-white p-4">
@@ -14,6 +15,11 @@ const Navigation = () => {
           <Link to="/" className="hover:text-gray-300">Home</Link>
           <Link to="/dashboard" className="hover:text-gray-300">Dashboard</Link>
           <Link to="/community" className="hover:text-gray-300">Community</Link>
+          {isStaff && (
+            <Link to="/admin" className="text-green-300 hover:text-green-200 font-medium">
+              Admin
+            </Link>
+          )}
 
           {user ? (
             <div className="flex items-center space-x-4">

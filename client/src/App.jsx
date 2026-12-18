@@ -5,6 +5,7 @@ import LoginForm from './LoginForm';
 import RegistrationForm from './RegistrationForm';
 import Dashboard from './Dashboard';
 import Community from './pages/Community';
+import Admin from './pages/Admin';
 import './App.css';
 
 function App() {
@@ -30,7 +31,7 @@ function App() {
                       <li>Interactive Leaflet map with live Socket.IO report updates</li>
                       <li>Photo reporting with GPS capture and automatic WebP optimization</li>
                       <li>Redis-backed response caching, JWT logout revocation, and Eco Points leaderboard</li>
-                      <li>Bilingual English / Hindi waste segregation awareness guide</li>
+                      <li>Admin portal with before/after cleanup photos, role management, and CSV export</li>
                     </ul>
                   </div>
                 </div>
@@ -40,6 +41,7 @@ function App() {
             <Route path="/register" element={<RegistrationForm />} />
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/community" element={<Community />} />
+            <Route path="/admin" element={<Admin />} />
           </Routes>
         </main>
       </div>

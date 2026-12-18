@@ -33,7 +33,7 @@ const auth = async (req, res, next) => {
     }
 
     const user = await User.findById(decoded.userId).select('-password');
-    if (!user) {
+    if (!user || user.isActive === false) {
       return res.status(401).json({ message: 'Invalid token.' });
     }
 

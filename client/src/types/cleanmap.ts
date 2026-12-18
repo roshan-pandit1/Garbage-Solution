@@ -11,6 +11,17 @@ export interface User {
   email: string;
   role: UserRole;
   ecoPoints?: number;
+  isActive?: boolean;
+}
+
+export interface AdminUser {
+  _id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  ecoPoints?: number;
+  isActive?: boolean;
+  createdAt?: string;
 }
 
 export interface ReportImage {
@@ -30,6 +41,7 @@ export interface Report {
     address?: string;
   };
   images?: ReportImage[];
+  afterImages?: ReportImage[];
   reporter?: Pick<User, '_id' | 'name' | 'email' | 'role'>;
   createdAt: string;
   resolvedAt?: string;

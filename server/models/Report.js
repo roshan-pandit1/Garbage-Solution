@@ -7,6 +7,14 @@ const GARBAGE_TYPES = [
 const REPORT_STATUSES = ['pending', 'verified', 'in_progress', 'resolved', 'rejected'];
 const PRIORITIES = ['low', 'medium', 'high', 'critical'];
 
+const imageSchema = new mongoose.Schema(
+  {
+    url: { type: String, required: true },
+    publicId: { type: String },
+  },
+  { _id: false }
+);
+
 const reportSchema = new mongoose.Schema(
   {
     reporter: {
@@ -41,12 +49,8 @@ const reportSchema = new mongoose.Schema(
       trim: true,
       maxlength: 1000,
     },
-    images: [
-      {
-        url: { type: String, required: true },
-        publicId: { type: String },
-      },
-    ],
+    images: [imageSchema],
+    afterImages: [imageSchema],
     status: {
       type: String,
       enum: REPORT_STATUSES,
