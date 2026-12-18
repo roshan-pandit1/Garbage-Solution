@@ -4,6 +4,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const authRoutes = require('./routes/auth');
 const reportRoutes = require('./routes/reports');
+const adminRoutes = require('./routes/admin');
 const { isRedisReady } = require('./config/redis');
 const { createRedisRateLimiter } = require('./middleware/redisRateLimit');
 
@@ -41,6 +42,7 @@ app.get('/', (req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use((err, req, res, next) => {
   if (err && (err.name === 'MulterError' || /only image files/i.test(err.message))) {

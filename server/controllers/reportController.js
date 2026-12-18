@@ -20,6 +20,12 @@ const emitReportEvent = (req, event, payload) => {
   if (io) io.emit(event, payload);
 };
 
+const unlinkImageIfPresent = async (img) => {
+  if (img && img.publicId) {
+    await fs.unlink(path.join(UPLOAD_DIR, path.basename(img.publicId))).catch(() => {});
+  }
+};
+
 // Create a new report
 const createReport = async (req, res) => {
   try {
@@ -28,6 +34,7 @@ const createReport = async (req, res) => {
       try {
         parsedLocation = JSON.parse(parsedLocation);
       } catch (parseErr) {
+        await unlinkImageIfPresent(req.processedImage);
         return res.status(400).json({
           success: false,
           message: 'Invalid location JSON format',
@@ -49,6 +56,7 @@ const createReport = async (req, res) => {
     });
 
     if (!validationResult.success) {
+      await unlinkImageIfPresent(req.processedImage);
       return res.status(400).json({
         success: false,
         message: 'Validation failed',
@@ -89,6 +97,7 @@ const createReport = async (req, res) => {
       data: populatedReport,
     });
   } catch (error) {
+    await unlinkImageIfPresent(req.processedImage);
     console.error('Create report error:', error);
     res.status(500).json({
       success: false,
@@ -106,9 +115,15 @@ const getAllReports = async (req, res) => {
     const skip = (page - 1) * limit;
 
     const filter = {};
-    if (req.query.status) filter.status = req.query.status;
-    if (req.query.priority) filter.priority = req.query.priority;
-    if (req.query.garbageType) filter.garbageType = req.query.garbageType;
+    if (typeof req.query.status === 'string' && req.query.status) {
+      filter.status = req.query.status;
+    }
+    if (typeof req.query.priority === 'string' && req.query.priority) {
+      filter.priority = req.query.priority;
+    }
+    if (typeof req.query.garbageType === 'string' && req.query.garbageType) {
+      filter.garbageType = req.query.garbageType;
+    }
 
     if (req.query.longitude !== undefined && req.query.latitude !== undefined) {
       const longitude = parseFloat(req.query.longitude);
@@ -117,8 +132,7 @@ const getAllReports = async (req, res) => {
 
       if (!Number.isNaN(longitude) && !Number.isNaN(latitude)) {
         filter.location = {
-          $geoWithin: {
-            $centerSphere: [[longitude, latitude], radiusKm / 6378.1],
+          $geoWithin: {$centerSphere: [[longitude, latitude], radiusKm / 6378.1],
           },
         };
       }
@@ -238,6 +252,54 @@ const updateReportStatus = async (req, res) => {
   }
 };
 
+// Upload after-cleanup proof image (admin / authority only via route middleware)
+const addAfterImage = async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      await unlinkImageIfPresent(req.processedImage);
+      return res.status(400).json({ success: false, message: 'Invalid report ID' });
+    }
+
+    if (!req.processedImage) {
+      return res.status(400).json({ success: false, message: 'Cleanup image is required' });
+    }
+
+    const report = await Report.findById(req.params.id);
+    if (!report) {
+      await unlinkImageIfPresent(req.processedImage);
+      return res.status(404).json({ success: false, message: 'Report not found' });
+    }
+
+    report.afterImages.push(req.processedImage);
+    if (req.body.markResolved !== 'false') {
+      report.status = 'resolved';
+      report.resolvedAt = new Date();
+    }
+    await report.save();
+    await invalidateReportCaches();
+
+    const populated = await Report.findById(report._id)
+      .populate('reporter', 'name email phone role')
+      .populate('assignedTo', 'name email');
+
+    emitReportEvent(req, 'report:updated', populated);
+
+    res.status(200).json({
+      success: true,
+      message: 'After-cleanup photo uploaded successfully',
+      data: populated,
+    });
+  } catch (error) {
+    await unlinkImageIfPresent(req.processedImage);
+    console.error('Upload after image error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error uploading cleanup photo',
+      error: error.message,
+    });
+  }
+};
+
 // Delete a report (owner, admin, or authority)
 const deleteReport = async (req, res) => {
   try {
@@ -259,12 +321,9 @@ const deleteReport = async (req, res) => {
       });
     }
 
-    if (Array.isArray(report.images)) {
-      for (const img of report.images) {
-        if (img.publicId) {
-          await fs.unlink(path.join(UPLOAD_DIR, path.basename(img.publicId))).catch(() => {});
-        }
-      }
+    const allImages = [...(report.images || []), ...(report.afterImages || [])];
+    for (const img of allImages) {
+      await unlinkImageIfPresent(img);
     }
 
     await report.deleteOne();
@@ -327,8 +386,8 @@ const getUserReports = async (req, res) => {
 const getReportStats = async (req, res) => {
   try {
     const [byStatus, byType, total] = await Promise.all([
-      Report.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-      Report.aggregate([{ $group: { _id: '$garbageType', count: { $sum: 1 } } }]),
+      Report.aggregate([{ $group: { _id: '$status', count: {$sum: 1 } } }]),
+      Report.aggregate([{ $group: { _id: '$garbageType', count: {$sum: 1 } } }]),
       Report.countDocuments(),
     ]);
 
@@ -379,6 +438,7 @@ module.exports = {
   getAllReports,
   getReportById,
   updateReportStatus,
+  addAfterImage,
   deleteReport,
   getUserReports,
   getReportStats,

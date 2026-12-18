@@ -5,6 +5,7 @@ const {
   getAllReports,
   getReportById,
   updateReportStatus,
+  addAfterImage,
   deleteReport,
   getUserReports,
   getReportStats,
@@ -23,6 +24,14 @@ router.post('/', auth, upload.single('image'), processReportImage, createReport)
 router.get('/', auth, cacheResponse(buildReportsCacheKey, 30), getAllReports);
 router.get('/:id', auth, getReportById);
 router.put('/:id/status', auth, authorize('admin', 'authority'), updateReportStatus);
+router.post(
+  '/:id/after-image',
+  auth,
+  authorize('admin', 'authority'),
+  upload.single('image'),
+  processReportImage,
+  addAfterImage
+);
 router.delete('/:id', auth, deleteReport);
 
 module.exports = router;
