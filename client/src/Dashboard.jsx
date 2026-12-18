@@ -5,6 +5,7 @@ import { useAuth } from './AuthContext';
 import api, { SERVER_ORIGIN } from './api';
 import GarbageMap from './GarbageMap';
 import ReportForm from './ReportForm';
+import { useReportSocket } from './hooks/useReportSocket';
 
 const STATUSES = ['pending', 'verified', 'in_progress', 'resolved', 'rejected'];
 
@@ -41,6 +42,12 @@ const Dashboard = () => {
       setError(err.message);
     }
   }, [token, statusFilter, scope]);
+
+  const { status: socketStatus, toast, clearToast } = useReportSocket({
+    enabled: Boolean(user && token),
+    token,
+    onEvent: loadData,
+  });
 
   useEffect(() => {
     loadData();
@@ -96,19 +103,39 @@ const Dashboard = () => {
           </p>
         </div>
         <button
-          onClick={() => { logout(); navigate('/'); }}
+          onClick={async () => { await logout(); navigate('/'); }}
           className="bg-red-500 text-white py-2 px-4 rounded hover:bg-red-600"
         >
           Logout
         </button>
       </div>
 
+      {toast && (
+        <div className="p-3 bg-blue-50 border border-blue-200 text-blue-800 rounded text-sm flex justify-between items-center">
+          <span>{toast}</span>
+          <button type="button" onClick={clearToast} className="text-xs font-semibold hover:underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {error && <div className="p-3 bg-red-100 text-red-700 rounded text-sm">{error}</div>}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white p-4 rounded-lg shadow-md">
           <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
-            <h2 className="text-lg font-bold">Live Garbage Map ({reports.length})</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-lg font-bold">Live Garbage Map ({reports.length})</h2>
+              <span
+                className={
+                  socketStatus === 'connected'
+                    ? 'text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium'
+                    : 'text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 font-medium'
+                }
+              >
+                {socketStatus === 'connected' ? 'Live' : 'Offline'}
+              </span>
+            </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"

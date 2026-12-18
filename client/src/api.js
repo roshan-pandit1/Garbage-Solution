@@ -23,6 +23,7 @@ const request = async (endpoint, options = {}) => {
 export const api = {
   login: (credentials) => request('/auth/login', { method: 'POST', body: credentials }),
   register: (userData) => request('/auth/register', { method: 'POST', body: userData }),
+  logout: (token) => request('/auth/logout', { method: 'POST', token }),
   getProfile: (token) => request('/auth/profile', { token }),
 
   getReports: (token, filters = {}) => {
@@ -59,6 +60,7 @@ export const api = {
   deleteReport: (token, id) => request('/reports/' + id, { method: 'DELETE', token }),
 
   getStats: (token) => request('/reports/stats', { token }),
+  getLeaderboard: (token) => request('/reports/leaderboard', { token }),
 };
 
 export default api;

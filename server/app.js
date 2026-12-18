@@ -2,9 +2,10 @@ const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
 const authRoutes = require('./routes/auth');
 const reportRoutes = require('./routes/reports');
+const { isRedisReady } = require('./config/redis');
+const { createRedisRateLimiter } = require('./middleware/redisRateLimit');
 
 const app = express();
 
@@ -18,11 +19,12 @@ app.use(
 );
 
 if (process.env.NODE_ENV !== 'test') {
-  const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: 100,
-  });
-  app.use(limiter);
+  app.use(
+    createRedisRateLimiter({
+      windowMs: 15 * 60 * 1000,
+      max: 100,
+    })
+  );
 }
 
 app.use(express.json({ limit: '10mb' }));
@@ -33,6 +35,7 @@ app.get('/', (req, res) => {
   res.json({
     message: 'CleanMap API is running',
     version: '1.0.0',
+    redis: isRedisReady() ? 'connected' : 'disabled_or_offline',
   });
 });
 

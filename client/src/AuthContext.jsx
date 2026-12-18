@@ -55,10 +55,14 @@ export const AuthProvider = ({ children }) => {
     return response;
   };
 
-  const logout = () => {
+  const logout = async () => {
+    const activeToken = token;
     setToken(null);
     setUser(null);
     localStorage.removeItem('token');
+    if (activeToken) {
+      await api.logout(activeToken).catch(() => {});
+    }
   };
 
   return (

@@ -5,6 +5,20 @@ const Report = require('../models/Report');
 const { ReportValidationSchema, StatusUpdateSchema } = require('../models/Report');
 const User = require('../models/User');
 const { UPLOAD_DIR } = require('../middleware/upload');
+const { invalidatePattern } = require('../config/redis');
+
+const invalidateReportCaches = async () => {
+  await Promise.all([
+    invalidatePattern('cleanmap:reports:*'),
+    invalidatePattern('cleanmap:stats'),
+    invalidatePattern('cleanmap:leaderboard'),
+  ]);
+};
+
+const emitReportEvent = (req, event, payload) => {
+  const io = req.app && typeof req.app.get === 'function' ? req.app.get('io') : null;
+  if (io) io.emit(event, payload);
+};
 
 // Create a new report
 const createReport = async (req, res) => {
@@ -60,11 +74,14 @@ const createReport = async (req, res) => {
 
     await report.save();
     await User.findByIdAndUpdate(req.user._id, { $inc: { ecoPoints: 10 } });
+    await invalidateReportCaches();
 
     const populatedReport = await Report.findById(report._id).populate(
       'reporter',
       'name email phone role'
     );
+
+    emitReportEvent(req, 'report:created', populatedReport);
 
     res.status(201).json({
       success: true,
@@ -203,6 +220,9 @@ const updateReportStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Report not found' });
     }
 
+    await invalidateReportCaches();
+    emitReportEvent(req, 'report:updated', report);
+
     res.status(200).json({
       success: true,
       message: 'Report status updated successfully',
@@ -248,6 +268,8 @@ const deleteReport = async (req, res) => {
     }
 
     await report.deleteOne();
+    await invalidateReportCaches();
+    emitReportEvent(req, 'report:deleted', { id: req.params.id });
 
     res.status(200).json({
       success: true,
@@ -328,6 +350,30 @@ const getReportStats = async (req, res) => {
   }
 };
 
+// Top 20 Eco Points leaderboard (no email or password exposed)
+const getLeaderboard = async (req, res) => {
+  try {
+    const leaders = await User.find({ isActive: { $ne: false } })
+      .select('_id name ecoPoints role')
+      .sort({ ecoPoints: -1, createdAt: 1 })
+      .limit(20)
+      .lean();
+
+    res.status(200).json({
+      success: true,
+      message: 'Leaderboard retrieved successfully',
+      data: leaders,
+    });
+  } catch (error) {
+    console.error('Get leaderboard error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error retrieving leaderboard',
+      error: error.message,
+    });
+  }
+};
+
 module.exports = {
   createReport,
   getAllReports,
@@ -336,4 +382,5 @@ module.exports = {
   deleteReport,
   getUserReports,
   getReportStats,
+  getLeaderboard,
 };

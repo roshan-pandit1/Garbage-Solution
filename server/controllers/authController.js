@@ -1,10 +1,11 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { getRedisClient } = require('../config/redis');
+const { revokeTokenKey } = require('../middleware/authMiddleware');
 
 const generateToken = (user) => {
   return jwt.sign(
-    { userId: user._id, role: user.role,
-        ecoPoints: user.ecoPoints || 0 },
+    { userId: user._id, role: user.role },
     process.env.JWT_SECRET,
     { expiresIn: '7d' }
   );
@@ -18,7 +19,7 @@ const register = async (req, res) => {
     if (existingUser) {
       return res.status(400).json({
         success: false,
-        message: 'User with this email already exists.'
+        message: 'User with this email already exists.',
       });
     }
 
@@ -36,8 +37,8 @@ const register = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        ecoPoints: user.ecoPoints || 0
-      }
+        ecoPoints: user.ecoPoints || 0,
+      },
     });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Server error', error: error.message });
@@ -52,7 +53,7 @@ const login = async (req, res) => {
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid email or password.'
+        message: 'Invalid email or password.',
       });
     }
 
@@ -60,7 +61,7 @@ const login = async (req, res) => {
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid email or password.'
+        message: 'Invalid email or password.',
       });
     }
 
@@ -75,11 +76,45 @@ const login = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        ecoPoints: user.ecoPoints || 0
-      }
+        ecoPoints: user.ecoPoints || 0,
+      },
     });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Server error', error: error.message });
+  }
+};
+
+const logout = async (req, res) => {
+  try {
+    const token = req.token;
+    if (!token) {
+      return res.status(400).json({ success: false, message: 'No active token found.' });
+    }
+
+    let revoked = false;
+    const redis = getRedisClient();
+    if (redis) {
+      const decoded = jwt.decode(token);
+      const nowSec = Math.floor(Date.now() / 1000);
+      const expSec =
+        decoded && typeof decoded.exp === 'number' ? decoded.exp : nowSec + 7 * 24 * 60 * 60;
+      const ttl = Math.max(expSec - nowSec, 1);
+
+      try {
+        await redis.set(revokeTokenKey(token), '1', 'EX', ttl);
+        revoked = true;
+      } catch {
+        revoked = false;
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Logged out successfully',
+      revoked,
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Server error', error: error.message });
   }
 };
 
@@ -104,11 +139,11 @@ const updateProfile = async (req, res) => {
     res.status(200).json({
       success: true,
       message: 'Profile updated successfully',
-      user
+      user,
     });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Server error', error: error.message });
   }
 };
 
-module.exports = { register, login, getProfile, updateProfile };
+module.exports = { register, login, logout, getProfile, updateProfile };

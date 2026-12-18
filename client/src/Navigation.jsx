@@ -9,16 +9,17 @@ const Navigation = () => {
     <nav className="bg-gray-800 text-white p-4">
       <div className="container mx-auto flex justify-between items-center">
         <Link to="/" className="text-xl font-bold">CleanMap</Link>
-        
-        <div className="flex space-x-4">
+
+        <div className="flex items-center space-x-4">
           <Link to="/" className="hover:text-gray-300">Home</Link>
           <Link to="/dashboard" className="hover:text-gray-300">Dashboard</Link>
-          
+          <Link to="/community" className="hover:text-gray-300">Community</Link>
+
           {user ? (
             <div className="flex items-center space-x-4">
               <span>Hello, {user.name}</span>
-              <button 
-                onClick={logout}
+              <button
+                onClick={() => logout()}
                 className="bg-red-500 hover:bg-red-600 py-1 px-3 rounded"
               >
                 Logout
